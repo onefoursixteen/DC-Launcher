@@ -68,6 +68,10 @@ data class SeerrRequestItem(
     val requestedAt: Long,
     /** When it became available in the library (or more of it did); null while it isn't. */
     val arrivedAt: Long?,
+    /** Seerr's ids of the user's requests for this title (a series can have several). */
+    val requestIds: List<Int> = emptyList(),
+    /** It was in the library and has since been deleted there (the request is still on Seerr). */
+    val removed: Boolean = false,
 ) {
     val key: String get() = "$type:$id"
     fun justArrived(now: Long = System.currentTimeMillis()) = arrivedAt != null && now - arrivedAt < JUST_ARRIVED_MS
@@ -236,12 +240,37 @@ class SeerrClient(private val prefs: LauncherPrefs, filesDir: File) {
     // ---------------------------------------------------------------- my requests
 
     /**
+     * Deletes the user's requests for [item] on the Seerr server. Only the requests go; anything
+     * already downloaded stays in the library. The title leaves the Requests tab right away.
+     */
+    suspend fun removeRequest(item: SeerrRequestItem): Unit = withContext(Dispatchers.IO) {
+        if (item.requestIds.isEmpty()) {
+            refreshRequests(force = true) // an older saved list without ids: read them first
+            val fresh = requestsState.value.firstOrNull { it.key == item.key }
+            if (fresh == null || fresh.requestIds.isEmpty()) return@withContext
+            return@withContext removeRequest(fresh)
+        }
+        for (rid in item.requestIds) {
+            try {
+                api("DELETE", "/api/v1/request/$rid", null)
+            } catch (e: HttpStatusException) {
+                if (e.code != 404) throw e // already gone is fine
+            }
+        }
+        val left = requestsState.value.filter { it.key != item.key }
+        requestsState.value = left
+        saveRequests(left)
+        titles.remove(item.key)
+        refreshRequests(force = true)
+    }
+
+    /**
      * Re-reads the user's requests (at most every 10 minutes unless [force]) and notes which
      * ones have just become available. Quietly keeps the last list when Seerr is out of reach.
      */
-    suspend fun refreshRequests(force: Boolean = false): Unit = withContext(Dispatchers.IO) {
+    suspend fun refreshRequests(force: Boolean = false, minGapMs: Long = REQUESTS_MIN_GAP_MS): Unit = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (!force && now - requestsFetchedAt < REQUESTS_MIN_GAP_MS) return@withContext
+        if (!force && now - requestsFetchedAt < minGapMs) return@withContext
         if (prefs.config.value.seerr == null) return@withContext
         runCatching { fetchRequests(now) }.onSuccess { list ->
             requestsFetchedAt = now
@@ -269,7 +298,9 @@ class SeerrClient(private val prefs: LauncherPrefs, filesDir: File) {
             val type = media.optString("mediaType").takeIf { it == "movie" || it == "tv" } ?: continue
             val id = media.optInt("tmdbId").takeIf { it > 0 } ?: continue
             val key = "$type:$id"
-            val state = when (media.optInt("status")) {
+            val requestId = r.optInt("id")
+            val mediaStatus = media.optInt("status")
+            var state = when (mediaStatus) {
                 5 -> SeerrState.AVAILABLE
                 4 -> SeerrState.PARTIAL
                 else -> when (r.optInt("status")) {
@@ -281,11 +312,21 @@ class SeerrClient(private val prefs: LauncherPrefs, filesDir: File) {
             }
             val requestedAt = parseTime(r.optString("createdAt")) ?: now
             val existing = byTitle[key]
+            val ids = (existing?.requestIds.orEmpty() + requestId).filter { it > 0 }.distinct()
             // Several requests for one series (one per season batch): keep the newest and the best state.
-            if (existing != null && existing.requestedAt >= requestedAt && existing.state.rank >= state.rank) continue
+            if (existing != null && existing.requestedAt >= requestedAt && existing.state.rank >= state.rank) {
+                byTitle[key] = existing.copy(requestIds = ids)
+                continue
+            }
 
             val old = previous[key]
             val inLibrary = state == SeerrState.AVAILABLE || state == SeerrState.PARTIAL
+            // Deleted from the library after it arrived: Seerr marks the media "deleted" (6), or a
+            // completed request (5) points at media that's no longer there, or we saw it there before.
+            val removed = !inLibrary && (mediaStatus == 6 || r.optInt("status") == 5 ||
+                old?.removed == true || old?.state == SeerrState.AVAILABLE || old?.state == SeerrState.PARTIAL) &&
+                r.optInt("status") != 1 && r.optInt("status") != 3
+            if (removed) state = SeerrState.NONE
             val arrivedAt = when {
                 !inLibrary -> null
                 old == null -> parseTime(media.optString("mediaAddedAt"))?.takeIf { now - it < SeerrRequestItem.JUST_ARRIVED_MS }
@@ -296,7 +337,7 @@ class SeerrClient(private val prefs: LauncherPrefs, filesDir: File) {
             val info = old?.takeIf { it.title.isNotEmpty() } ?: details(type, id)
             byTitle[key] = SeerrRequestItem(
                 type, id, info?.title.orEmpty(), info?.year.orEmpty(), info?.overview.orEmpty(), info?.backdrop,
-                state, maxOf(requestedAt, existing?.requestedAt ?: 0), arrivedAt,
+                state, maxOf(requestedAt, existing?.requestedAt ?: 0), arrivedAt, ids, removed,
             )
         }
         return byTitle.values.filter { it.title.isNotEmpty() }
@@ -328,7 +369,8 @@ class SeerrClient(private val prefs: LauncherPrefs, filesDir: File) {
             list.forEach { r ->
                 put(JSONObject().put("type", r.type).put("id", r.id).put("title", r.title).put("year", r.year)
                     .put("overview", r.overview).putOpt("backdrop", r.backdrop).put("state", r.state.name)
-                    .put("requested", r.requestedAt).putOpt("arrived", r.arrivedAt))
+                    .put("requested", r.requestedAt).putOpt("arrived", r.arrivedAt)
+                    .put("ids", JSONArray(r.requestIds)).put("removed", r.removed))
             }
         }.toString())
     }
@@ -341,6 +383,8 @@ class SeerrClient(private val prefs: LauncherPrefs, filesDir: File) {
                 o.optString("backdrop").ifEmpty { null },
                 runCatching { SeerrState.valueOf(o.optString("state")) }.getOrDefault(SeerrState.NONE),
                 o.optLong("requested"), if (o.has("arrived")) o.getLong("arrived") else null,
+                o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty(),
+                o.optBoolean("removed"),
             )
         }
     }.getOrDefault(emptyList())

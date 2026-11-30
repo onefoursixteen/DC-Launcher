@@ -203,3 +203,38 @@ fun SeasonPickerDialog(title: SeerrTitle, name: String, onRequest: (List<Int>) -
         ZenListItem("Cancel", onDismiss)
     }
 }
+
+/** Hold OK on a Requests tile: open it, see details, or remove the request from Seerr. */
+@Composable
+fun RequestOptionsDialog(
+    title: String,
+    status: String,
+    openApp: me.cazan.zen.data.AppEntry?,
+    onOpenApp: () -> Unit,
+    onDetails: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    ZenDialog(title, onDismiss, initialFocus = first) {
+        Note(status, Modifier.padding(horizontal = 18.dp, vertical = 4.dp), color = Zen.TextDim)
+        if (openApp != null) ZenListItem("Open ${openApp.label}", onOpenApp, Modifier.focusRequester(first))
+        ZenListItem("Details", onDetails, if (openApp == null) Modifier.focusRequester(first) else Modifier)
+        ZenListItem("Remove request", onRemove, detail = "Deletes the request on your Seerr server")
+    }
+}
+
+/** Confirms removing a request. Only the request goes; downloaded files stay in the library. */
+@Composable
+fun RemoveRequestDialog(title: String, busy: Boolean, error: String?, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    val keep = remember { FocusRequester() }
+    ZenDialog("Remove request?", onDismiss, width = 560.dp, initialFocus = keep) {
+        Note(
+            "“$title” is removed from your Seerr requests. Anything already downloaded stays in your library.",
+            Modifier.padding(horizontal = 18.dp, vertical = 4.dp), color = Zen.TextDim,
+        )
+        if (error != null) Note(error, Modifier.padding(horizontal = 18.dp, vertical = 4.dp), color = Zen.Accent)
+        ZenListItem("Keep it", onDismiss, Modifier.focusRequester(keep))
+        ZenListItem(if (busy) "Removing…" else "Remove request", { if (!busy) onRemove() })
+    }
+}

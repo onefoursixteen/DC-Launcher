@@ -135,10 +135,10 @@ private fun SeerrRequestItem.asSpotlight(): SpotlightItem = SpotlightItem(
 private fun SeerrRequestItem.asWatchItem() = WatchItem(type, id, title, year, backdrop, overview, requestedAt)
 
 /** The line under a Requests tile. */
-private fun SeerrRequestItem.statusText(): String = when (state) {
+private fun SeerrRequestItem.statusText(): String = if (removed) "Removed from your library" else when (state) {
     SeerrState.AVAILABLE -> if (justArrived()) "Just arrived · in your library" else "In your library"
     SeerrState.PARTIAL -> if (justArrived()) "Just arrived · more of it is in your library" else "Partly in your library"
-    SeerrState.PROCESSING -> "Requested · downloading"
+    SeerrState.PROCESSING -> "Approved · downloading"
     SeerrState.PENDING -> "Waiting for approval"
     SeerrState.DECLINED -> "Request declined"
     SeerrState.NONE -> "Requested"
@@ -228,6 +228,10 @@ fun HomeScreen(app: ZenApp, homeSignal: Int, visible: Boolean, actions: HomeActi
     var seerrTitle by remember { mutableStateOf<SeerrTitle?>(null) }
     var seerrMessage by remember { mutableStateOf<String?>(null) }
     var pickSeasons by remember { mutableStateOf<SeerrTitle?>(null) }
+    var requestMenuFor by remember { mutableStateOf<SeerrRequestItem?>(null) }
+    var removingRequest by remember { mutableStateOf<SeerrRequestItem?>(null) }
+    var removeBusy by remember { mutableStateOf(false) }
+    var removeError by remember { mutableStateOf<String?>(null) }
     val jellyfin = allApps.firstOrNull { it.packageName == JELLYFIN_TV } ?: allApps.firstOrNull { it.packageName == JELLYFIN_MOBILE }
 
     fun seerrProblem(e: Throwable): String = when {
@@ -235,6 +239,12 @@ fun HomeScreen(app: ZenApp, homeSignal: Int, visible: Boolean, actions: HomeActi
         (e as? HttpStatusException)?.code == 403 -> "Seerr refused: request limit reached or no permission."
         e is HttpStatusException -> "Seerr returned HTTP ${e.code}."
         else -> SeerrClient.UNREACHABLE
+    }
+
+    // Opening the Requests tab re-reads Seerr (at most once a minute), so approvals, downloads and
+    // titles removed from the library show up without waiting for the 15-minute check.
+    LaunchedEffect(tabId == TAB_REQUESTS) {
+        if (tabId == TAB_REQUESTS) app.seerr.refreshRequests(minGapMs = 60_000L)
     }
 
     LaunchedEffect(searchQuery) {
@@ -346,7 +356,7 @@ fun HomeScreen(app: ZenApp, homeSignal: Int, visible: Boolean, actions: HomeActi
     // While a pop-up is open the home screen behind it is frosted (Android 12+; older TVs just
     // get the dimmed backdrop).
     val popupOpen = showNetwork || menuFor != null || categoriesFor != null || watchMenuFor != null ||
-        spotDetails != null || pickSeasons != null || askSearch
+        spotDetails != null || pickSeasons != null || askSearch || requestMenuFor != null || removingRequest != null
     val frost by animateDpAsState(if (popupOpen) 28.dp else 0.dp, tween(220), label = "frost")
     Box(Modifier.fillMaxSize().then(if (frost > 0.dp) Modifier.blur(frost) else Modifier)) {
         WallpaperLayer(config.wallpaper)
@@ -433,7 +443,7 @@ fun HomeScreen(app: ZenApp, homeSignal: Int, visible: Boolean, actions: HomeActi
                         onFocusTaken = { focusKey = null },
                         onFocused = { windowTop = windowTopFor(index / watchCols, windowTop) },
                         onClick = { spotDetails = r.asSpotlight() },
-                        onMenu = { spotDetails = r.asSpotlight() },
+                        onMenu = { requestMenuFor = r },
                         modifier = Modifier.width(tileWidth),
                         externalRequester = if (index == 0) firstTile else null,
                         upTarget = if (index < watchCols) selectedTabRequester else null,
@@ -657,6 +667,42 @@ fun HomeScreen(app: ZenApp, homeSignal: Int, visible: Boolean, actions: HomeActi
                     prefs.removeFromWatchlist(w.key)
                 },
                 onDismiss = { watchMenuFor = null; focusKey = w.key },
+            )
+        }
+
+        requestMenuFor?.let { r ->
+            val inLibrary = !r.removed && (r.state == SeerrState.AVAILABLE || r.state == SeerrState.PARTIAL)
+            RequestOptionsDialog(
+                title = r.title,
+                status = r.statusText(),
+                openApp = jellyfin?.takeIf { inLibrary },
+                onOpenApp = { requestMenuFor = null; jellyfin?.let(actions.launch) },
+                onDetails = { requestMenuFor = null; spotDetails = r.asSpotlight() },
+                onRemove = { requestMenuFor = null; removeError = null; removingRequest = r },
+                onDismiss = { requestMenuFor = null; focusKey = r.key },
+            )
+        }
+
+        removingRequest?.let { r ->
+            RemoveRequestDialog(
+                title = r.title,
+                busy = removeBusy,
+                error = removeError,
+                onRemove = {
+                    removeBusy = true
+                    removeError = null
+                    scope.launch {
+                        runCatching { app.seerr.removeRequest(r) }
+                            .onSuccess {
+                                removingRequest = null
+                                val i = myRequests.indexOfFirst { it.key == r.key }
+                                focusKey = (myRequests.getOrNull(i + 1) ?: myRequests.getOrNull(i - 1))?.key
+                            }
+                            .onFailure { removeError = seerrProblem(it) }
+                        removeBusy = false
+                    }
+                },
+                onDismiss = { if (!removeBusy) { removingRequest = null; focusKey = r.key } },
             )
         }
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.6.4 — 2026-11-30
+
+### Added
+- **Remove a Seerr request:** hold OK (or press Menu) on a tile in the Requests tab and choose
+  *Remove request*. After a confirmation it deletes the request on your Seerr server, and the
+  tile leaves the tab. Only the request is removed; anything already downloaded stays in your
+  library.
+
+### Changed
+- **Requests stay in sync with Seerr:** opening the Requests tab re-reads Seerr (at most once a
+  minute), so approvals, downloads and requests deleted on the Seerr website show up quickly.
+- Approved requests now read *Approved · downloading*. A title that was deleted from your
+  library after it arrived reads *Removed from your library*.
+
+### Install
+Updates any earlier version in place and keeps your settings: install `dc-launcher-v1.6.4.apk` over it.
+
 ## v1.6.3 — 2026-11-30
 
 ### Added
