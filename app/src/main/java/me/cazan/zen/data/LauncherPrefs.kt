@@ -62,6 +62,8 @@ data class Config(
     val layout: HomeLayout = HomeLayout.GRID,
     /** Package opened by the remote's Assistant button (see AssistActivity), or null. */
     val assistApp: String? = null,
+    /** Package opened by the remote's star button (see RemoteButtonService), or null. */
+    val starApp: String? = null,
     val spotlight: Boolean = false,
     /** TMDB v3 API key or v4 read-access token; set via the web admin page. */
     val tmdbKey: String? = null,
@@ -190,6 +192,7 @@ class LauncherPrefs(context: Context) {
         animateWeather = sp.getBoolean(K_ANIMATE_WEATHER, true),
         layout = HomeLayout.entries.firstOrNull { it.name == sp.getString(K_LAYOUT, null) } ?: HomeLayout.GRID,
         assistApp = sp.getString(K_ASSIST, null),
+        starApp = sp.getString(K_STAR, null),
         spotlight = sp.getBoolean(K_SPOTLIGHT, false),
         tmdbKey = sp.getString(K_TMDB, null),
         onlyMine = sp.getBoolean(K_ONLY_MINE, false),
@@ -234,6 +237,7 @@ class LauncherPrefs(context: Context) {
             putBoolean(K_ANIMATE_WEATHER, c.animateWeather)
             putString(K_LAYOUT, c.layout.name)
             putString(K_ASSIST, c.assistApp)
+            putString(K_STAR, c.starApp)
             putBoolean(K_SPOTLIGHT, c.spotlight)
             putString(K_TMDB, c.tmdbKey)
             putBoolean(K_ONLY_MINE, c.onlyMine)
@@ -323,6 +327,7 @@ class LauncherPrefs(context: Context) {
         const val K_ANIMATE_WEATHER = "animate_weather"
         const val K_LAYOUT = "layout"
         const val K_ASSIST = "assist_app"
+        const val K_STAR = "star_app"
         const val K_SPOTLIGHT = "spotlight"
         const val K_TMDB = "tmdb_key"
         const val K_ONLY_MINE = "only_mine"

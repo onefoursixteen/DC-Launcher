@@ -2,6 +2,7 @@ package me.cazan.zen
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -14,21 +15,24 @@ import android.widget.Toast
 class AssistActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pkg = zen.prefs.config.value.assistApp
-        val intent = pkg?.let {
-            packageManager.getLeanbackLaunchIntentForPackage(it) ?: packageManager.getLaunchIntentForPackage(it)
-        }
-        if (intent != null) {
-            try {
-                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, "Can't open the Assistant-button app", Toast.LENGTH_SHORT).show()
-            } catch (_: SecurityException) {
-                Toast.makeText(this, "Can't open the Assistant-button app", Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            Toast.makeText(this, "Choose an app in DC Launcher settings → Remote buttons", Toast.LENGTH_LONG).show()
-        }
+        openButtonApp(this, zen.prefs.config.value.assistApp, "Assistant")
         finish()
+    }
+}
+
+/** Opens [pkg] for a remote button named [button], or explains how to pick one. */
+fun openButtonApp(context: Context, pkg: String?, button: String) {
+    val pm = context.packageManager
+    val intent = pkg?.let { pm.getLeanbackLaunchIntentForPackage(it) ?: pm.getLaunchIntentForPackage(it) }
+    if (intent == null) {
+        Toast.makeText(context, "Choose an app in DC Launcher settings → Remote buttons", Toast.LENGTH_LONG).show()
+        return
+    }
+    try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "Can't open the $button-button app", Toast.LENGTH_SHORT).show()
+    } catch (_: SecurityException) {
+        Toast.makeText(context, "Can't open the $button-button app", Toast.LENGTH_SHORT).show()
     }
 }

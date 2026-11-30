@@ -713,35 +713,45 @@ private fun CategoriesSection(app: ZenApp, config: Config) {
 @Composable
 private fun RemoteSection(app: ZenApp, config: Config) {
     val apps by app.apps.apps.collectAsState()
-    var picking by remember { mutableStateOf(false) }
-    val current = apps.firstOrNull { it.packageName == config.assistApp }?.label
-        ?: config.assistApp ?: "Nothing"
+    // Which button's picker is open: "assist", "star" or null.
+    var picking by remember { mutableStateOf<String?>(null) }
+    fun labelOf(pkg: String?) = apps.firstOrNull { it.packageName == pkg }?.label ?: pkg ?: "Nothing"
 
     ScrollPage {
         SectionTitle("Remote buttons")
-        ValueRow("Assistant button opens", current, { picking = true })
+        ValueRow("Assistant button opens", labelOf(config.assistApp), { picking = "assist" })
         Note(
             "Works once DC Launcher handles the Assistant button. Google Assistant must be removed or disabled, " +
                 "then run this once from a computer:",
         )
         CodeLine("adb shell cmd role add-role-holder android.app.role.ASSISTANT me.cazan.zen 0")
+        Spacer(Modifier.height(12.dp))
+        ValueRow("Star button opens", labelOf(config.starApp), { picking = "star" })
+        Note(
+            "For the Google TV Streamer remote. Google TV keeps this button for itself, so DC Launcher catches it " +
+                "with an accessibility service that listens for that one button only. Turn it on once from a computer:",
+        )
+        CodeLine("adb shell settings put secure enabled_accessibility_services me.cazan.zen/.RemoteButtonService")
     }
 
-    if (picking) {
+    val which = picking
+    if (which != null) {
         val first = remember { FocusRequester() }
-        ZenDialog("Assistant button opens", { picking = false }, width = 560.dp, initialFocus = first, scrollable = false) {
+        val chosen = if (which == "star") config.starApp else config.assistApp
+        fun choose(pkg: String?) {
+            app.prefs.update { if (which == "star") it.copy(starApp = pkg) else it.copy(assistApp = pkg) }
+            picking = null
+        }
+        ZenDialog(
+            if (which == "star") "Star button opens" else "Assistant button opens",
+            { picking = null }, width = 560.dp, initialFocus = first, scrollable = false,
+        ) {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item(key = "none") {
-                    ToggleRow("Nothing", config.assistApp == null, {
-                        app.prefs.update { it.copy(assistApp = null) }
-                        picking = false
-                    }, Modifier.focusRequester(first))
+                    ToggleRow("Nothing", chosen == null, { choose(null) }, Modifier.focusRequester(first))
                 }
                 itemsIndexed(apps, key = { _, e -> e.key }) { _, e ->
-                    ToggleRow(e.label, config.assistApp == e.packageName, {
-                        app.prefs.update { it.copy(assistApp = e.packageName) }
-                        picking = false
-                    })
+                    ToggleRow(e.label, chosen == e.packageName, { choose(e.packageName) })
                 }
             }
         }

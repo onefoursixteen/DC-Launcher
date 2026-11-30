@@ -343,9 +343,11 @@ fun HomeScreen(app: ZenApp, homeSignal: Int, visible: Boolean, actions: HomeActi
         return tabApps.getOrNull(i + 1)?.key ?: tabApps.getOrNull(i - 1)?.key
     }
 
-    // While the network panel is open the home screen behind it is frosted (Android 12+; older
-    // TVs just get the dimmed backdrop).
-    val frost by animateDpAsState(if (showNetwork) 28.dp else 0.dp, tween(220), label = "frost")
+    // While a pop-up is open the home screen behind it is frosted (Android 12+; older TVs just
+    // get the dimmed backdrop).
+    val popupOpen = showNetwork || menuFor != null || categoriesFor != null || watchMenuFor != null ||
+        spotDetails != null || pickSeasons != null || askSearch
+    val frost by animateDpAsState(if (popupOpen) 28.dp else 0.dp, tween(220), label = "frost")
     Box(Modifier.fillMaxSize().then(if (frost > 0.dp) Modifier.blur(frost) else Modifier)) {
         WallpaperLayer(config.wallpaper)
         if (config.spotlight) SpotlightBackdrop(app.spotlight, spotItem, shown = spotOn)

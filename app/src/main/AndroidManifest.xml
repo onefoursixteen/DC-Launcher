@@ -77,6 +77,21 @@
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustPan" />
 
+        <!-- Catches the Streamer remote's star button (KEYCODE_MACRO_1), which Google TV
+             otherwise sends only to its own launcher. Enabled from a computer (see README). -->
+        <service
+            android:name=".RemoteButtonService"
+            android:exported="false"
+            android:label="@string/remote_button_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/remote_button_service" />
+        </service>
+
         <!-- Invisible trampoline for the remote's Assistant/voice button. Zen must hold the
              ASSISTANT role for the system to route the button here (see README). -->
         <activity

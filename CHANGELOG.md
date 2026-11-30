@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.6.3 — 2026-11-30
+
+### Added
+- **Star button (Google TV Streamer remote):** Settings → Remote buttons → "Star button opens"
+  picks the app the star button opens, the same way as the Assistant button. Google TV keeps
+  this button for itself, so DC Launcher catches it with a small accessibility service that
+  listens for that one button only and reads nothing on screen. Turn it on once from a computer:
+  `adb shell settings put secure enabled_accessibility_services me.cazan.zen/.RemoteButtonService`.
+  With no app chosen, the button behaves as before.
+
+### Changed
+- **Frosted pop-ups everywhere:** every pop-up (app menu, watchlist options, categories,
+  details, season picker, search box, settings dialogs) now uses the frosted 3D glass panel
+  over a blurred screen, like the network panel.
+
+### Install
+Updates any earlier version in place and keeps your settings: install `dc-launcher-v1.6.3.apk` over it.
+
 ## v1.6.2 — 2026-11-28
 
 ### Changed

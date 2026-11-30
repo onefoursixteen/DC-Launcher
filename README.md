@@ -234,6 +234,10 @@ Only remove packages you can identify. Removing core services (anything with `gm
   ```bash
   adb shell cmd role add-role-holder android.app.role.ASSISTANT me.cazan.zen 0
   ```
+- **Star button → any app (Google TV Streamer remote):** Google TV sends this button only to its own launcher, so DC Launcher catches it with a tiny accessibility service (`RemoteButtonService`) that listens for that one key and reads nothing on screen. Turn it on once, then choose the app in *Settings → Remote buttons*. With no app chosen the button behaves as before.
+  ```bash
+  adb shell settings put secure enabled_accessibility_services me.cazan.zen/.RemoteButtonService
+  ```
 - **Network & VPN:** the network icon in the top bar is a button. When a VPN is active it turns into a shield labelled *VPN*. Pressing it shows the connection type, the TV's IP address and the VPN state, with a *Disconnect in …* entry for each installed VPN app (or *Connect with …* when it's off). Android only lets the VPN app itself switch the VPN off, so DC Launcher opens that app on its connection screen; one more OK disconnects.
 - **Colours, gradients, spacing:** edit `Zen` in `ui/Kit.kt` and the presets in `ui/WallpaperLayer.kt`.
 

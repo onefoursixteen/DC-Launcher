@@ -1,5 +1,8 @@
 package me.cazan.zen
 
+import android.os.Build
+import me.cazan.zen.ui.LocalFrostedBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -60,6 +63,8 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { }
 
         setContent {
+            // The home screen blurs itself behind pop-ups on Android 12+ (see HomeScreen).
+            CompositionLocalProvider(LocalFrostedBackdrop provides (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
             HomeScreen(
                 app = app,
                 homeSignal = homeSignal,
@@ -76,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     uninstall = { e -> safeStart(Intent(Intent.ACTION_DELETE, "package:${e.packageName}".toUri())) },
                 ),
             )
+            }
         }
         // Compose paints the full screen; drop the window background to save one full-screen
         // overdraw pass per frame (the theme background still serves as the launch splash).

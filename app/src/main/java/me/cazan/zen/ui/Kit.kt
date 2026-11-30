@@ -1,5 +1,8 @@
 package me.cazan.zen.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import android.view.WindowManager
+import android.content.Context
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
@@ -211,10 +214,17 @@ private val DialogShape = RoundedCornerShape(20.dp)
  * Frosted 3D glass for panels: a smoky top-lit fill (denser on TVs that can't blur what's behind),
  * a sheen across the upper part and a rim bright along the top edge.
  */
-private fun Modifier.glassPanel(shape: Shape): Modifier = this
+private fun crossWindowBlur(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+
+/** True inside a screen that already blurs itself behind its pop-ups (the home screen). */
+val LocalFrostedBackdrop = staticCompositionLocalOf { false }
+
+private fun Modifier.glassPanel(shape: Shape, frosted: Boolean): Modifier = this
     .clip(shape)
     .background(
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        if (frosted)
             Brush.verticalGradient(listOf(Color(0x8C3A4250), Color(0x7A1E232C), Color(0x8C141820)))
         else Brush.verticalGradient(listOf(Color(0xF23A4250), Color(0xF21E232C)))
     )
@@ -308,8 +318,8 @@ fun ZenDialog(
     width: Dp = 480.dp,
     initialFocus: FocusRequester? = null,
     scrollable: Boolean = true,
-    /** Frosted 3D glass panel instead of the flat one (pair it with a blurred screen behind). */
-    glass: Boolean = false,
+    /** Frosted 3D glass panel over a blurred screen; false gives the flat panel. */
+    glass: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -318,9 +328,20 @@ fun ZenDialog(
         // long press would "click" the first item.
         val armed = remember { booleanArrayOf(false) }
         // Glass panels sit on a frosted screen, so dim it less and let the picture show through.
-        if (glass) {
-            val view = LocalView.current
-            SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0.25f) }
+        // The home screen blurs itself; elsewhere ask the system to blur what's behind the window
+        // (Android 12+, when the TV allows it), otherwise keep the panel dense and the dim normal.
+        val view = LocalView.current
+        val backdropFrosted = LocalFrostedBackdrop.current
+        val frosted = glass && (backdropFrosted || remember { crossWindowBlur(view.context) })
+        if (frosted) {
+            SideEffect {
+                val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+                window.setDimAmount(0.25f)
+                if (!backdropFrosted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply { blurBehindRadius = 60 }
+                }
+            }
         }
         Column(
             Modifier
@@ -335,7 +356,7 @@ fun ZenDialog(
                     }
                 }
                 .width(width)
-                .then(if (glass) Modifier.glassPanel(DialogShape) else Modifier.clip(DialogShape).background(Zen.Panel))
+                .then(if (glass) Modifier.glassPanel(DialogShape, frosted) else Modifier.clip(DialogShape).background(Zen.Panel))
                 .padding(24.dp),
         ) {
             Txt(title, Modifier.padding(start = 18.dp, bottom = 14.dp), size = 22.sp, weight = FontWeight.Medium)

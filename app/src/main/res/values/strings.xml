@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">DC Launcher</string>
     <string name="settings_title">DC Launcher settings</string>
+    <string name="remote_button_service_label">DC Launcher remote buttons</string>
+    <string name="remote_button_service_description">Lets the star button on the Google TV Streamer remote open the app you choose in DC Launcher settings. It only listens for that one button and reads nothing on screen.</string>
 </resources>
